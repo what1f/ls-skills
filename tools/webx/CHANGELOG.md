@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/what1f/ls-skills/compare/webx-v0.1.0...webx-v0.1.1) (2026-12-07)
+
+
+### Performance Improvements
+
+* **webx:** switch to config.json and trim binary size ([e746940](https://github.com/what1f/ls-skills/commit/e746940590bdc1d4b456837e10105f005f89f9de))
+
 ## 0.1.0 (2026-12-07)
 
 

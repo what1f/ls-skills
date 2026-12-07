@@ -4,21 +4,14 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"encoding/xml"
 	"fmt"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
-)
 
-var (
-	xStatusRe      = regexp.MustCompile(`^/([^/]+)/status/(\d+)`)
-	arxivIDRe      = regexp.MustCompile(`^/(?:abs|pdf|html)/([0-9]{4}\.[0-9]{4,5}(?:v\d+)?|[a-z-]+/[0-9]{7}(?:v\d+)?)(?:\.pdf)?$`)
-	ghLineAnchorRe = regexp.MustCompile(`^L(\d+)(?:-L?(\d+))?$`)
-	wechatVarRe    = regexp.MustCompile(`var\s+(msg_title|nickname|publish_time|ct)\s*=\s*["']([^"']*)["']`)
+	"golang.org/x/net/html"
 )
 
 // SiteResult is returned by a dedicated site parser when it handles a URL.
@@ -52,12 +45,31 @@ func TrySiteParser(ctx context.Context, client *http.Client, u *url.URL, githubT
 
 // --- X / Twitter via FxTwitter API ---
 
+func isDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func parseXStatusPath(path string) (handle, id string, ok bool) {
+	parts := strings.Split(strings.Trim(path, "/"), "/")
+	if len(parts) >= 3 && parts[0] != "" && parts[1] == "status" && isDigits(parts[2]) {
+		return parts[0], parts[2], true
+	}
+	return "", "", false
+}
+
 func fetchXStatus(ctx context.Context, client *http.Client, u *url.URL) (*SiteResult, error) {
-	m := xStatusRe.FindStringSubmatch(u.Path)
-	if len(m) != 3 {
+	handle, id, ok := parseXStatusPath(u.Path)
+	if !ok {
 		return nil, nil
 	}
-	handle, id := m[1], m[2]
 	apiURL := fmt.Sprintf("https://api.fxtwitter.com/%s/status/%s", handle, id)
 	dl, err := Download(ctx, client, apiURL, map[string]string{"Accept": "application/json"})
 	if err != nil || dl.Status >= 400 {
@@ -394,17 +406,26 @@ func fetchGitHub(ctx context.Context, client *http.Client, u *url.URL, token str
 }
 
 func sliceLineRange(text, fragment string) (string, bool) {
-	m := ghLineAnchorRe.FindStringSubmatch(strings.TrimSpace(fragment))
-	if len(m) < 2 {
+	frag := strings.TrimSpace(fragment)
+	if !strings.HasPrefix(frag, "L") {
 		return text, false
 	}
-	start, err := strconv.Atoi(m[1])
+	rest := frag[1:]
+	startStr, endStr, hasRange := strings.Cut(rest, "-")
+	if !isDigits(startStr) {
+		return text, false
+	}
+	start, err := strconv.Atoi(startStr)
 	if err != nil || start < 1 {
 		return text, false
 	}
 	end := start
-	if m[2] != "" {
-		if e, err := strconv.Atoi(m[2]); err == nil && e >= start {
+	if hasRange {
+		endStr = strings.TrimPrefix(endStr, "L")
+		if !isDigits(endStr) {
+			return text, false
+		}
+		if e, err := strconv.Atoi(endStr); err == nil && e >= start {
 			end = e
 		}
 	}
@@ -424,12 +445,102 @@ func sliceLineRange(text, fragment string) (string, bool) {
 
 // --- arXiv parser (LaTeXML HTML preferred, Atom API abstract fallback) ---
 
+func parseArxivID(path string) (string, bool) {
+	p := strings.Trim(path, "/")
+	var rest string
+	switch {
+	case strings.HasPrefix(p, "abs/"):
+		rest = strings.TrimPrefix(p, "abs/")
+	case strings.HasPrefix(p, "pdf/"):
+		rest = strings.TrimPrefix(p, "pdf/")
+	case strings.HasPrefix(p, "html/"):
+		rest = strings.TrimPrefix(p, "html/")
+	default:
+		return "", false
+	}
+	rest = strings.TrimSuffix(rest, ".pdf")
+	if rest == "" || strings.Contains(rest, " ") {
+		return "", false
+	}
+	// New-style: YYMM.NNNNN[vN]
+	if dot := strings.IndexByte(rest, '.'); dot == 4 && isDigits(rest[:4]) {
+		after := rest[5:]
+		if vIdx := strings.IndexByte(after, 'v'); vIdx >= 0 {
+			if isDigits(after[:vIdx]) && isDigits(after[vIdx+1:]) {
+				return rest, true
+			}
+		} else if len(after) >= 4 && len(after) <= 5 && isDigits(after) {
+			return rest, true
+		}
+	}
+	// Old-style: archive/YYMMNNN[vN]
+	if slash := strings.IndexByte(rest, '/'); slash > 0 {
+		after := rest[slash+1:]
+		base := after
+		if vIdx := strings.IndexByte(after, 'v'); vIdx >= 0 {
+			if !isDigits(after[vIdx+1:]) {
+				return "", false
+			}
+			base = after[:vIdx]
+		}
+		if len(base) == 7 && isDigits(base) {
+			return rest, true
+		}
+	}
+	return "", false
+}
+
+func extractXMLTag(xmlText, tag string) string {
+	open := "<" + tag
+	closeTag := "</" + tag + ">"
+	start := strings.Index(xmlText, open)
+	if start < 0 {
+		return ""
+	}
+	gt := strings.IndexByte(xmlText[start:], '>')
+	if gt < 0 {
+		return ""
+	}
+	bodyStart := start + gt + 1
+	end := strings.Index(xmlText[bodyStart:], closeTag)
+	if end < 0 {
+		return ""
+	}
+	return html.UnescapeString(strings.TrimSpace(xmlText[bodyStart : bodyStart+end]))
+}
+
+func extractXMLTags(xmlText, tag string) []string {
+	var out []string
+	open := "<" + tag
+	closeTag := "</" + tag + ">"
+	rest := xmlText
+	for {
+		start := strings.Index(rest, open)
+		if start < 0 {
+			break
+		}
+		gt := strings.IndexByte(rest[start:], '>')
+		if gt < 0 {
+			break
+		}
+		bodyStart := start + gt + 1
+		end := strings.Index(rest[bodyStart:], closeTag)
+		if end < 0 {
+			break
+		}
+		if v := html.UnescapeString(strings.TrimSpace(rest[bodyStart : bodyStart+end])); v != "" {
+			out = append(out, v)
+		}
+		rest = rest[bodyStart+end+len(closeTag):]
+	}
+	return out
+}
+
 func fetchArxiv(ctx context.Context, client *http.Client, u *url.URL) (*SiteResult, error) {
-	m := arxivIDRe.FindStringSubmatch(u.Path)
-	if len(m) != 2 {
+	paperID, ok := parseArxivID(u.Path)
+	if !ok {
 		return nil, nil
 	}
-	paperID := m[1]
 
 	// Try official LaTeXML HTML first for full structured paper content.
 	htmlURL := fmt.Sprintf("https://arxiv.org/html/%s", paperID)
@@ -452,27 +563,15 @@ func fetchArxiv(ctx context.Context, client *http.Client, u *url.URL) (*SiteResu
 	if err != nil || dl.Status >= 400 {
 		return nil, nil
 	}
-	var feed struct {
-		Entries []struct {
-			Title     string `xml:"title"`
-			Summary   string `xml:"summary"`
-			Published string `xml:"published"`
-			Updated   string `xml:"updated"`
-			Authors   []struct {
-				Name string `xml:"name"`
-			} `xml:"author"`
-		} `xml:"entry"`
-	}
-	if err := xml.Unmarshal(dl.Body, &feed); err != nil || len(feed.Entries) == 0 {
+	entry := extractXMLTag(dl.Text, "entry")
+	if entry == "" {
 		return nil, nil
 	}
-	e := feed.Entries[0]
-	var authors []string
-	for _, a := range e.Authors {
-		authors = append(authors, strings.TrimSpace(a.Name))
-	}
-	title := strings.Join(strings.Fields(e.Title), " ")
-	summary := strings.Join(strings.Fields(e.Summary), " ")
+	title := strings.Join(strings.Fields(extractXMLTag(entry, "title")), " ")
+	summary := strings.Join(strings.Fields(extractXMLTag(entry, "summary")), " ")
+	published := extractXMLTag(entry, "published")
+	authors := extractXMLTags(entry, "name")
+
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s\n\n", title)
 	if len(authors) > 0 {
@@ -482,7 +581,7 @@ func fetchArxiv(ctx context.Context, client *http.Client, u *url.URL) (*SiteResu
 	return &SiteResult{
 		Title:       title,
 		Author:      strings.Join(authors, ", "),
-		PublishedAt: e.Published,
+		PublishedAt: published,
 		FinalURL:    fmt.Sprintf("https://arxiv.org/abs/%s", paperID),
 		Content:     b.String(),
 		Source:      "arxiv-api",
@@ -490,6 +589,29 @@ func fetchArxiv(ctx context.Context, client *http.Client, u *url.URL) (*SiteResu
 }
 
 // --- WeChat Official Accounts (mp.weixin.qq.com) ---
+
+func extractJSVar(text, name string) string {
+	needle := "var " + name
+	idx := strings.Index(text, needle)
+	if idx < 0 {
+		return ""
+	}
+	rest := strings.TrimLeft(text[idx+len(needle):], " \t")
+	if !strings.HasPrefix(rest, "=") {
+		return ""
+	}
+	rest = strings.TrimLeft(rest[1:], " \t")
+	if len(rest) == 0 || (rest[0] != '"' && rest[0] != '\'') {
+		return ""
+	}
+	quote := rest[0]
+	rest = rest[1:]
+	end := strings.IndexByte(rest, quote)
+	if end < 0 {
+		return ""
+	}
+	return strings.TrimSpace(rest[:end])
+}
 
 func fetchWeChat(ctx context.Context, client *http.Client, u *url.URL) (*SiteResult, error) {
 	dl, err := Download(ctx, client, u.String(), nil)
@@ -500,26 +622,16 @@ func fetchWeChat(ctx context.Context, client *http.Client, u *url.URL) (*SiteRes
 	if err != nil {
 		return nil, err
 	}
-	// Supplement metadata from WeChat inline JS variables.
-	for _, m := range wechatVarRe.FindAllStringSubmatch(dl.Text, -1) {
-		key, val := m[1], strings.TrimSpace(m[2])
-		if val == "" {
-			continue
-		}
-		switch key {
-		case "msg_title":
-			if doc.Title == "" {
-				doc.Title = val
-			}
-		case "nickname":
-			if doc.Author == "" {
-				doc.Author = val
-			}
-		case "ct":
-			if doc.PublishedAt == "" {
-				if ts, err := strconv.ParseInt(val, 10, 64); err == nil && ts > 0 {
-					doc.PublishedAt = time.Unix(ts, 0).UTC().Format(time.RFC3339)
-				}
+	if doc.Title == "" {
+		doc.Title = extractJSVar(dl.Text, "msg_title")
+	}
+	if doc.Author == "" {
+		doc.Author = extractJSVar(dl.Text, "nickname")
+	}
+	if doc.PublishedAt == "" {
+		if ct := extractJSVar(dl.Text, "ct"); ct != "" {
+			if ts, err := strconv.ParseInt(ct, 10, 64); err == nil && ts > 0 {
+				doc.PublishedAt = time.Unix(ts, 0).UTC().Format(time.RFC3339)
 			}
 		}
 	}

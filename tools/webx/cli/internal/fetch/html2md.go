@@ -2,7 +2,6 @@ package fetch
 
 import (
 	"net/url"
-	"regexp"
 	"strings"
 
 	"golang.org/x/net/html"
@@ -24,10 +23,43 @@ var (
 		"nav": true, "footer": true, "aside": true, "button": true,
 		"input": true, "select": true, "textarea": true, "dialog": true,
 	}
-	clutterRe = regexp.MustCompile(`(?i)\b(nav|navbar|sidebar|side-bar|footer|header|breadcrumb|comment|comments|cookie|banner|popup|modal|advert|ads|promo|sponsor|share|social|related|recommend|newsletter|subscribe|toc|table-of-contents|menu|toolbar)\b`)
-	keepRe    = regexp.MustCompile(`(?i)\b(article|content|main|post|entry|markdown|prose|story|body|doc|docs|readme|rich_media_content|js_content)\b`)
-	multiNLRe = regexp.MustCompile(`\n{3,}`)
+	clutterTokens = map[string]bool{
+		"nav": true, "navbar": true, "sidebar": true, "side-bar": true, "footer": true,
+		"header": true, "breadcrumb": true, "comment": true, "comments": true, "cookie": true,
+		"banner": true, "popup": true, "modal": true, "advert": true, "ads": true,
+		"promo": true, "sponsor": true, "share": true, "social": true, "related": true,
+		"recommend": true, "newsletter": true, "subscribe": true, "toc": true,
+		"table-of-contents": true, "menu": true, "toolbar": true,
+	}
+	keepTokens = map[string]bool{
+		"article": true, "content": true, "main": true, "post": true, "entry": true,
+		"markdown": true, "prose": true, "story": true, "body": true, "doc": true,
+		"docs": true, "readme": true, "rich_media_content": true, "js_content": true,
+	}
 )
+
+func hasKeyword(idClass string, set map[string]bool) bool {
+	if idClass == "" {
+		return false
+	}
+	low := strings.ToLower(idClass)
+	for _, field := range strings.FieldsFunc(low, func(r rune) bool {
+		return !((r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' || r == '_')
+	}) {
+		if set[field] {
+			return true
+		}
+		// Also match hyphenated subwords like "post-content" or "site-footer".
+		if strings.ContainsRune(field, '-') {
+			for _, part := range strings.Split(field, "-") {
+				if set[part] {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
 
 // ExtractHTML converts raw HTML into a clean Document (Defuddle-style main content scoring + Markdown).
 func ExtractHTML(rawHTML, baseURL string) (*Document, error) {
@@ -178,7 +210,7 @@ func findMainContent(root *html.Node) *html.Node {
 
 func scoreCandidate(n *html.Node) float64 {
 	idClass := attr(n, "id") + " " + attr(n, "class")
-	if clutterRe.MatchString(idClass) && !keepRe.MatchString(idClass) {
+	if hasKeyword(idClass, clutterTokens) && !hasKeyword(idClass, keepTokens) {
 		return 0
 	}
 	var pChars, linkChars, totalChars, pCount int
@@ -221,7 +253,7 @@ func scoreCandidate(n *html.Node) float64 {
 	}
 	score := float64(pChars) + float64(totalChars)*0.25 + float64(pCount)*15
 	score *= (1.0 - linkRatio*0.8)
-	if keepRe.MatchString(idClass) {
+	if hasKeyword(idClass, keepTokens) {
 		score *= 1.35
 	}
 	return score
@@ -266,7 +298,7 @@ func renderNode(b *strings.Builder, n *html.Node, base *url.URL, st renderState)
 		return
 	}
 	idClass := attr(n, "id") + " " + attr(n, "class")
-	if (n.Data == "div" || n.Data == "section" || n.Data == "ul") && clutterRe.MatchString(idClass) && !keepRe.MatchString(idClass) {
+	if (n.Data == "div" || n.Data == "section" || n.Data == "ul") && hasKeyword(idClass, clutterTokens) && !hasKeyword(idClass, keepTokens) {
 		if textLen(n) < 400 {
 			return
 		}
@@ -650,12 +682,21 @@ func writeLines(b *strings.Builder, s string, quote bool) {
 
 func cleanMarkdown(s string) string {
 	lines := strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n")
-	for i, l := range lines {
-		lines[i] = strings.TrimRight(l, " \t")
+	var out []string
+	blankRun := 0
+	for _, l := range lines {
+		trimmed := strings.TrimRight(l, " \t")
+		if trimmed == "" {
+			blankRun++
+			if blankRun <= 1 {
+				out = append(out, "")
+			}
+			continue
+		}
+		blankRun = 0
+		out = append(out, trimmed)
 	}
-	joined := strings.Join(lines, "\n")
-	joined = multiNLRe.ReplaceAllString(joined, "\n\n")
-	return strings.TrimSpace(joined)
+	return strings.TrimSpace(strings.Join(out, "\n"))
 }
 
 func firstHeading(md string) string {

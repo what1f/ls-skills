@@ -1,14 +1,13 @@
 package config
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"time"
-
-	"go.yaml.in/yaml/v3"
 )
 
 const AppName = "webx"
@@ -201,55 +200,55 @@ var Catalog = []ProviderSpec{
 
 // Config is the resolved runtime configuration.
 type Config struct {
-	ConfigPath string                    `yaml:"-" json:"config_path"`
-	CacheDir   string                    `yaml:"-" json:"cache_dir"`
-	Search     SearchConfig              `yaml:"search" json:"search"`
-	Fetch      FetchConfig               `yaml:"fetch" json:"fetch"`
-	Providers  map[string]ProviderConfig `yaml:"providers" json:"providers"`
-	GitHub     GitHubConfig              `yaml:"github,omitempty" json:"github,omitempty"`
+	ConfigPath string                    `json:"-"`
+	CacheDir   string                    `json:"-"`
+	Search     SearchConfig              `json:"search"`
+	Fetch      FetchConfig               `json:"fetch"`
+	Providers  map[string]ProviderConfig `json:"providers"`
+	GitHub     GitHubConfig              `json:"github,omitempty"`
 }
 
 // SearchConfig holds search routing and ranking settings.
 type SearchConfig struct {
-	Mode              SearchMode `yaml:"mode" json:"mode"`
-	MergeSources      int        `yaml:"merge_sources" json:"merge_sources"`
-	AllowFreeFallback *bool      `yaml:"allow_free_fallback" json:"allow_free_fallback"`
-	Priority          []string   `yaml:"priority" json:"priority"`
-	Disabled          []string   `yaml:"disabled" json:"disabled"`
-	Rank              RankConfig `yaml:"rank" json:"rank"`
+	Mode              SearchMode `json:"mode"`
+	MergeSources      int        `json:"merge_sources"`
+	AllowFreeFallback *bool      `json:"allow_free_fallback"`
+	Priority          []string   `json:"priority"`
+	Disabled          []string   `json:"disabled"`
+	Rank              RankConfig `json:"rank"`
 }
 
 // RankConfig controls result post-ranking host rules.
 type RankConfig struct {
-	UseDefaultDemotions *bool    `yaml:"use_default_demotions" json:"use_default_demotions"`
-	DemoteHosts         []string `yaml:"demote_hosts" json:"demote_hosts"`
-	PreferHosts         []string `yaml:"prefer_hosts" json:"prefer_hosts"`
+	UseDefaultDemotions *bool    `json:"use_default_demotions"`
+	DemoteHosts         []string `json:"demote_hosts"`
+	PreferHosts         []string `json:"prefer_hosts"`
 }
 
 // FetchConfig controls web fetch behavior.
 type FetchConfig struct {
-	FallbackPriority    []string `yaml:"fallback_priority" json:"fallback_priority"`
-	AllowRemoteFallback *bool    `yaml:"allow_remote_fallback" json:"allow_remote_fallback"`
-	CacheTTL            string   `yaml:"cache_ttl" json:"cache_ttl"`
+	FallbackPriority    []string `json:"fallback_priority"`
+	AllowRemoteFallback *bool    `json:"allow_remote_fallback"`
+	CacheTTL            string   `json:"cache_ttl"`
 }
 
 // ProviderConfig holds per-provider credentials and overrides.
 type ProviderConfig struct {
-	APIKey        string `yaml:"api_key,omitempty" json:"-"`
-	BaseURL       string `yaml:"base_url,omitempty" json:"base_url,omitempty"`
-	URL           string `yaml:"url,omitempty" json:"url,omitempty"`
-	Token         string `yaml:"token,omitempty" json:"-"`
-	BasicUsername string `yaml:"basic_username,omitempty" json:"-"`
-	BasicPassword string `yaml:"basic_password,omitempty" json:"-"`
-	Tier          Tier   `yaml:"tier,omitempty" json:"tier,omitempty"`
+	APIKey        string `json:"api_key,omitempty"`
+	BaseURL       string `json:"base_url,omitempty"`
+	URL           string `json:"url,omitempty"`
+	Token         string `json:"token,omitempty"`
+	BasicUsername string `json:"basic_username,omitempty"`
+	BasicPassword string `json:"basic_password,omitempty"`
+	Tier          Tier   `json:"tier,omitempty"`
 
 	// Runtime metadata (not persisted).
-	KeySource string `yaml:"-" json:"key_source,omitempty"` // "explicit", "env", "env-generic", "config", ""
+	KeySource string `json:"-"` // "explicit", "env", "env-generic", "config", ""
 }
 
 // GitHubConfig controls optional GitHub API authentication for fetch.
 type GitHubConfig struct {
-	Token string `yaml:"token,omitempty" json:"-"`
+	Token string `json:"token,omitempty"`
 }
 
 func boolPtr(b bool) *bool { return &b }
@@ -280,7 +279,7 @@ func DefaultConfig() *Config {
 	}
 }
 
-// DefaultConfigPath returns $WEBX_CONFIG or $XDG_CONFIG_HOME/webx/config.yaml.
+// DefaultConfigPath returns $WEBX_CONFIG or $XDG_CONFIG_HOME/webx/config.json.
 func DefaultConfigPath() string {
 	if p := strings.TrimSpace(os.Getenv("WEBX_CONFIG")); p != "" {
 		return p
@@ -293,7 +292,7 @@ func DefaultConfigPath() string {
 			base = "."
 		}
 	}
-	return filepath.Join(base, AppName, "config.yaml")
+	return filepath.Join(base, AppName, "config.json")
 }
 
 // DefaultCacheDir returns $WEBX_CACHE_DIR or $XDG_CACHE_HOME/webx.
@@ -323,8 +322,8 @@ func Load() (*Config, []string, error) {
 			warnings = append(warnings, fmt.Sprintf("cannot read config %s: %v (using defaults)", cfg.ConfigPath, err))
 		}
 	} else if len(strings.TrimSpace(string(data))) > 0 {
-		if err := yaml.Unmarshal(data, cfg); err != nil {
-			return nil, nil, fmt.Errorf("invalid config YAML in %s: %w", cfg.ConfigPath, err)
+		if err := json.Unmarshal(data, cfg); err != nil {
+			return nil, nil, fmt.Errorf("invalid config JSON in %s: %w", cfg.ConfigPath, err)
 		}
 	}
 
@@ -680,62 +679,39 @@ func (c *Config) FetchFallbackChain() []string {
 	return chain
 }
 
-// TemplateYAML returns a commented starter config.yaml for `webx config init`.
-func TemplateYAML() string {
-	return `# webx configuration
-# Environment variables (e.g. TAVILY_API_KEY, BRAVE_API_KEY, EXA_API_KEY) override values here.
-
-search:
-  # failover (default): try providers in priority order and stop on first success.
-  # merge: query top merge_sources healthy providers in parallel and consensus-rank.
-  mode: failover
-  merge_sources: 2
-  # Allow falling back to keyless free providers if all keyed providers fail.
-  allow_free_fallback: true
-  # Leave empty for automatic tiered order (configured keyed providers first, then free pool:
-  # exa -> keenable -> anysearch -> parallel). Specify an explicit list to override order.
-  priority: []
-  # Providers to disable completely.
-  disabled: []
-  rank:
-    use_default_demotions: true
-    demote_hosts: []
-    prefer_hosts: []
-
-fetch:
-  allow_remote_fallback: true
-  fallback_priority: []
-  cache_ttl: 10m
-
-providers:
-  tavily:
-    api_key: ""
-  brave:
-    api_key: ""
-  exa:
-    api_key: ""
-    tier: auto # auto | paid | free
-  parallel:
-    api_key: ""
-    tier: auto
-  firecrawl:
-    api_key: ""
-    base_url: "" # optional self-hosted Firecrawl URL
-  perplexity:
-    api_key: ""
-    base_url: ""
-  deepseek:
-    api_key: "" # paid DeepSeek Search/Fetch API (or set WEBX_DEEPSEEK_API_KEY)
-  keenable:
-    api_key: ""
-    tier: auto
-  anysearch:
-    api_key: ""
-    tier: auto
-  searxng:
-    url: ""
-    token: ""
-  jina:
-    api_key: ""
+// TemplateJSON returns a starter config.json for `webx config init`.
+func TemplateJSON() string {
+	return `{
+  "search": {
+    "mode": "failover",
+    "merge_sources": 2,
+    "allow_free_fallback": true,
+    "priority": [],
+    "disabled": [],
+    "rank": {
+      "use_default_demotions": true,
+      "demote_hosts": [],
+      "prefer_hosts": []
+    }
+  },
+  "fetch": {
+    "allow_remote_fallback": true,
+    "fallback_priority": [],
+    "cache_ttl": "10m"
+  },
+  "providers": {
+    "tavily": { "api_key": "" },
+    "brave": { "api_key": "" },
+    "exa": { "api_key": "", "tier": "auto" },
+    "parallel": { "api_key": "", "tier": "auto" },
+    "firecrawl": { "api_key": "", "base_url": "" },
+    "perplexity": { "api_key": "", "base_url": "" },
+    "deepseek": { "api_key": "" },
+    "keenable": { "api_key": "", "tier": "auto" },
+    "anysearch": { "api_key": "", "tier": "auto" },
+    "searxng": { "url": "", "token": "" },
+    "jina": { "api_key": "" }
+  }
+}
 `
 }

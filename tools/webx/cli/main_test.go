@@ -21,7 +21,7 @@ import (
 func isolateEnv(t *testing.T) (string, string) {
 	t.Helper()
 	tmp := t.TempDir()
-	cfgPath := filepath.Join(tmp, "config.yaml")
+	cfgPath := filepath.Join(tmp, "config.json")
 	cacheDir := filepath.Join(tmp, "cache")
 	t.Setenv("WEBX_CONFIG", cfgPath)
 	t.Setenv("WEBX_CACHE_DIR", cacheDir)
@@ -90,7 +90,7 @@ func TestSearchFailoverPaidPriorityAndCircuitBreakerE2E(t *testing.T) {
 	// and when Tavily returns 429 it automatically falls back to DeepSeek and cools down.
 	t.Setenv("TAVILY_API_KEY", "tvly-test")
 	t.Setenv("WEBX_DEEPSEEK_API_KEY", "ds-test")
-	_ = os.WriteFile(cfgPath, []byte("search:\n  mode: failover\n"), 0o600)
+	_ = os.WriteFile(cfgPath, []byte(`{"search":{"mode":"failover"}}`), 0o600)
 
 	reg := providers.NewRegistry(srv.Client())
 	reg.RegisterSearch(&providers.TavilyProvider{Client: srv.Client(), Origin: srv.URL + "/tavily"})

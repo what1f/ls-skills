@@ -33,7 +33,7 @@ Commands:
   search      Search the web with tiered priority failover or parallel merge
   fetch       Fetch a URL and extract clean Markdown (local-first + fallback)
   providers   Show provider status, effective priority order, and credentials
-  config      Inspect effective config or initialize config.yaml
+  config      Inspect effective config or initialize config.json
   version     Print version information
 
 Flags:
@@ -477,7 +477,7 @@ Usage:
 		return clikit.ExitOK
 
 	case "init":
-		fs := clikit.NewFlagSet(name, "config init", "Preview or write a starter config.yaml.", "[flags]")
+		fs := clikit.NewFlagSet(name, "config init", "Preview or write a starter config.json.", "[flags]")
 		apply := fs.Bool("apply", false, "write config file to disk (default previews only)")
 		force := fs.Bool("force", false, "overwrite existing config file when --apply is set")
 		format, code, done := fs.Parse(rest, stdout, stderr)
@@ -485,7 +485,7 @@ Usage:
 			return code
 		}
 		target := config.DefaultConfigPath()
-		tmpl := config.TemplateYAML()
+		tmpl := config.TemplateJSON()
 
 		if !*apply {
 			if format == clikit.FormatJSON {

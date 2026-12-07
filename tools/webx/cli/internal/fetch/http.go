@@ -9,11 +9,9 @@ import (
 	"io"
 	"mime"
 	"net/http"
-	"regexp"
 	"strings"
 	"unicode/utf8"
 
-	"golang.org/x/text/encoding/htmlindex"
 	"golang.org/x/text/encoding/simplifiedchinese"
 )
 
@@ -120,7 +118,33 @@ func Download(ctx context.Context, client *http.Client, targetURL string, extraH
 	return dl, nil
 }
 
-var metaCharsetRe = regexp.MustCompile(`(?i)<meta[^>]+charset=["']?\s*([a-z0-9._-]+)`)
+func extractMetaCharset(head []byte) string {
+	low := strings.ToLower(string(head))
+	idx := strings.Index(low, "charset=")
+	if idx < 0 {
+		return ""
+	}
+	rest := strings.TrimLeft(low[idx+len("charset="):], " \t\"'")
+	end := 0
+	for end < len(rest) {
+		c := rest[end]
+		if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' {
+			end++
+			continue
+		}
+		break
+	}
+	return rest[:end]
+}
+
+func decodeLatin1(raw []byte) string {
+	var b strings.Builder
+	b.Grow(len(raw))
+	for _, c := range raw {
+		b.WriteRune(rune(c))
+	}
+	return b.String()
+}
 
 func decodeText(raw []byte, headerCharset string) string {
 	if len(raw) == 0 {
@@ -137,12 +161,11 @@ func decodeText(raw []byte, headerCharset string) string {
 		if len(head) > 4096 {
 			head = head[:4096]
 		}
-		if m := metaCharsetRe.FindSubmatch(head); len(m) == 2 {
-			cs = strings.ToLower(strings.TrimSpace(string(m[1])))
-		}
+		cs = extractMetaCharset(head)
 	}
 
-	if cs == "" || cs == "utf-8" || cs == "utf8" {
+	switch cs {
+	case "", "utf-8", "utf8":
 		if utf8.Valid(raw) {
 			return string(raw)
 		}
@@ -151,14 +174,22 @@ func decodeText(raw []byte, headerCharset string) string {
 			return string(decoded)
 		}
 		return string(raw)
-	}
-
-	if enc, err := htmlindex.Get(cs); err == nil {
-		if decoded, err := enc.NewDecoder().Bytes(raw); err == nil {
+	case "gbk", "gb2312", "gb18030", "x-gbk", "gb_2312", "gb_2312-80":
+		if decoded, err := simplifiedchinese.GB18030.NewDecoder().Bytes(raw); err == nil {
 			return string(decoded)
 		}
+		return string(raw)
+	case "iso-8859-1", "latin1", "latin-1", "windows-1252", "cp1252":
+		return decodeLatin1(raw)
+	default:
+		if utf8.Valid(raw) {
+			return string(raw)
+		}
+		if decoded, err := simplifiedchinese.GB18030.NewDecoder().Bytes(raw); err == nil {
+			return string(decoded)
+		}
+		return string(raw)
 	}
-	return string(raw)
 }
 
 func looksLikeHTML(s string) bool {

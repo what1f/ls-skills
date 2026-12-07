@@ -36,13 +36,13 @@ webx fetch "https://api.github.com/repos/golang/go" --raw
 # Inspect providers and configuration
 webx providers
 webx config show
-webx config init          # preview starter config.yaml
-webx config init --apply  # write ~/.config/webx/config.yaml
+webx config init          # preview starter config.json
+webx config init --apply  # write ~/.config/webx/config.json
 ```
 
 ## Configuration
 
-Config file path: `$XDG_CONFIG_HOME/webx/config.yaml` (or `$WEBX_CONFIG`). Environment variables always take precedence over keys in `config.yaml`:
+Config file path: `$XDG_CONFIG_HOME/webx/config.json` (or `$WEBX_CONFIG`). Environment variables always take precedence over keys in `config.json`:
 
 | Provider | Environment Variables | Capabilities | Notes |
 | --- | --- | --- | --- |

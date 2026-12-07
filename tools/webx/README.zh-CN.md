@@ -37,12 +37,12 @@ webx fetch "https://api.github.com/repos/golang/go" --raw
 webx providers
 webx config show
 webx config init          # 预览配置模板
-webx config init --apply  # 写入 ~/.config/webx/config.yaml
+webx config init --apply  # 写入 ~/.config/webx/config.json
 ```
 
 ## 配置说明
 
-配置文件位于 `$XDG_CONFIG_HOME/webx/config.yaml`（可用 `WEBX_CONFIG` 覆盖），环境变量优先级高于配置文件：
+配置文件位于 `$XDG_CONFIG_HOME/webx/config.json`（可用 `WEBX_CONFIG` 覆盖），环境变量优先级高于配置文件：
 
 | Provider | 环境变量 | 能力 | 说明 |
 | --- | --- | --- | --- |

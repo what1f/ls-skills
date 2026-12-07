@@ -2,7 +2,7 @@
 name: webx
 description: 多源联网搜索与干净网页抓取 CLI（webx）。当用户说「搜一下」「查一下」「联网搜索」「抓取网页」「看下这个链接/文档/推文/GitHub/arXiv/公众号」「search the web」「fetch url」「read this page」时使用。
 metadata:
-  version: "0.0.0" # x-release-please-version
+  version: "0.1.0" # x-release-please-version
   requires: "webx>=0.1.0"
 ---
 

@@ -34,6 +34,20 @@
         }
       ]
     },
+    "skills/webx": {
+      "component": "webx-skill",
+      "extra-files": [
+        {
+          "type": "generic",
+          "path": "SKILL.md"
+        },
+        {
+          "type": "json",
+          "path": "/.claude-plugin/marketplace.json",
+          "jsonpath": "$.plugins[?(@.name=='webx')].version"
+        }
+      ]
+    },
     "tools/imgen": {
       "component": "imgen",
       "extra-files": [
@@ -44,6 +58,15 @@
         {
           "type": "generic",
           "path": "cli/build.zig.zon"
+        }
+      ]
+    },
+    "tools/webx": {
+      "component": "webx",
+      "extra-files": [
+        {
+          "type": "generic",
+          "path": "tool.yaml"
         }
       ]
     }

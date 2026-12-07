@@ -23,6 +23,16 @@
       "skills": [
         "./skills/imgen"
       ]
+    },
+    {
+      "name": "webx",
+      "description": "多源联网搜索与干净网页抓取 CLI（webx）。",
+      "version": "0.0.0",
+      "source": "./",
+      "strict": false,
+      "skills": [
+        "./skills/webx"
+      ]
     }
   ]
 }

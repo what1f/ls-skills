@@ -12,6 +12,7 @@
 | --- | --- | --- |
 | [agent-dispatch](skills/agent-dispatch/SKILL.md) | 在 rex 或 herdr 里启动 Claude Code、Codex、Pi、Antigravity（agy），派任务、等结果、追问；没有这两个工具时改用非交互模式 | `npx skills add what1f/ls-skills --skill agent-dispatch` |
 | [imgen](skills/imgen/SKILL.md) | 用 OpenAI、Gemini 或 Codex 登录生成和编辑图片（照片、插画、图标、UI mockup、sprite），支持透明背景、抠图和缩放 | `npx skills add what1f/ls-skills --skill imgen` |
+| [webx](skills/webx/SKILL.md) | 多源联网搜索（免 Key 免费池、配 Key 自动优先与降级、可选并发融合）和干净的 Markdown 网页抓取（内置 X、GitHub、arXiv、微信公众号解析） | `npx skills add what1f/ls-skills --skill webx` |
 
 ## 安装 skill
 
@@ -50,6 +51,7 @@ Windows PowerShell：
 | 工具 | 说明 |
 | --- | --- |
 | [imgen](tools/imgen) | 用 OpenAI、Gemini 或 Codex 登录生成和编辑图片，本地抠图和缩放 |
+| [webx](tools/webx) | 多源联网搜索与本地优先的干净 Markdown 网页抓取 |
 
 ## 参与开发
 

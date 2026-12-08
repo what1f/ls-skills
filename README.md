@@ -12,6 +12,7 @@ Skills for AI agents, plus the command-line tools behind them (Go / Zig). All op
 | --- | --- | --- |
 | [agent-dispatch](skills/agent-dispatch/SKILL.md) | Launch Claude Code, Codex, Pi or Antigravity (agy) in rex or herdr, hand them tasks, wait for results and follow up; falls back to non-interactive mode | `npx skills add what1f/ls-skills --skill agent-dispatch` |
 | [imgen](skills/imgen/SKILL.md) | Generate and edit images (photos, illustrations, icons, UI mockups, sprites) with OpenAI, Gemini or a Codex login; transparent backgrounds, cutouts and resizing | `npx skills add what1f/ls-skills --skill imgen` |
+| [webx](skills/webx/SKILL.md) | Multi-provider web search (zero-config free pool, keyed priority & failover, optional merge) and clean Markdown web fetch (with parsers for X, GitHub, arXiv and WeChat) | `npx skills add what1f/ls-skills --skill webx` |
 
 ## Install a skill
 
@@ -50,6 +51,7 @@ Installs to `~/.local/bin` (`%LOCALAPPDATA%\ls-skills\bin` on Windows); set `LS_
 | Tool | What it does |
 | --- | --- |
 | [imgen](tools/imgen) | Generate and edit images with OpenAI, Gemini or a Codex login; local cutout and resize |
+| [webx](tools/webx) | Multi-provider web search and local-first clean Markdown web fetch |
 
 ## Contributing
 
